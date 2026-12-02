@@ -5,3 +5,4 @@ numpy
 plotly
 openpyxl
 python-dotenv
+google-genai
