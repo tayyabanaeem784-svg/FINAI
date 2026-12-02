@@ -3,6 +3,7 @@ import streamlit as st
 import pandas as pd
 import plotly.express as px
 from google import genai
+
 # Page Settings
 st.set_page_config(
     page_title="FINAI - Financial Assistant",
@@ -26,6 +27,16 @@ uploaded_file = st.file_uploader(
     "Upload your CSV or Excel file",
     type=["csv", "xlsx"]
 )
+
+# Initialize financial data variables
+df = None
+revenue = 0
+expenses = 0
+cogs = 0
+other_expenses = 0
+gross_profit = 0
+net_profit = 0
+valid_data = False
 
 if uploaded_file is not None:
 
@@ -80,6 +91,8 @@ if uploaded_file is not None:
             other_expenses = expenses - cogs
             gross_profit = revenue - cogs
             net_profit = revenue - expenses
+
+            valid_data = True
 
             # Financial Dashboard
             st.header("📊 Financial Dashboard")
@@ -261,61 +274,74 @@ st.divider()
 st.header("🤖 FINAI AI Financial Analyst")
 st.write("Ask AI to analyze your business financial performance.")
 
-if (
-    uploaded_file is not None
-    and "df" in locals()
-    and "revenue" in locals()
-):
+if valid_data:
+
     user_question = st.text_area(
         "Ask a financial question",
         placeholder="Example: How can I improve my business profit?"
     )
 
     if st.button("Generate AI Analysis"):
+
         try:
+            # Connect to Gemini API
             client = genai.Client(
                 api_key=st.secrets["GEMINI_API_KEY"]
             )
 
+            # Prepare financial data
             financial_data = df.head(50).to_csv(index=False)
 
             prompt = f"""
-            You are FINAI, an AI Financial Analyst.
+You are FINAI, an AI Financial Analyst.
 
-            Analyze the following business financial data.
+Analyze the following business financial data.
 
-            Total Revenue: PKR {revenue:,.2f}
-            Total Expenses: PKR {expenses:,.2f}
-            Gross Profit: PKR {gross_profit:,.2f}
-            Net Profit: PKR {net_profit:,.2f}
+Total Revenue: PKR {revenue:,.2f}
+Total Expenses: PKR {expenses:,.2f}
+Cost of Goods Sold: PKR {cogs:,.2f}
+Other Expenses: PKR {other_expenses:,.2f}
+Gross Profit: PKR {gross_profit:,.2f}
+Net Profit: PKR {net_profit:,.2f}
 
-            Financial Data:
-            {financial_data}
+Financial Data:
+{financial_data}
 
-            User Question:
-            {user_question if user_question else "Give a complete financial analysis and recommendations."}
+User Question:
+{user_question if user_question else "Give a complete financial analysis and recommendations."}
 
-            Provide:
-            1. Financial performance analysis
-            2. Important observations
-            3. Business improvement recommendations
-            4. Potential financial risks
+Please provide:
 
-            Use simple English. Do not invent missing financial facts.
-            """
+1. Financial performance analysis.
+2. Important observations.
+3. Business improvement recommendations.
+4. Potential financial risks.
+
+Use simple English.
+Base your analysis on the supplied data.
+Do not invent missing financial facts.
+Mention when information is insufficient.
+"""
 
             with st.spinner("AI is analyzing your financial data..."):
-                response = client.models.generate_content(
-                    model="gemini-2.5-flash",
-                    contents=prompt
+
+                response = client.interactions.create(
+                    model="gemini-3.5-flash-lite",
+                    input=prompt
                 )
 
             st.subheader("📊 AI Financial Analysis")
-            st.write(response.text)
+
+            if response.output_text:
+                st.markdown(response.output_text)
+            else:
+                st.warning("AI returned an empty response. Please try again.")
 
         except Exception as e:
             st.error(f"AI Analysis Error: {e}")
 
 else:
-    st.info("Please upload a valid financial file to use AI analysis.")
-
+    st.info(
+        "Please upload a valid financial file with the required "
+        "columns to use AI Financial Analysis."
+    )
